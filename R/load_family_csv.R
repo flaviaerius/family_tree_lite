@@ -29,6 +29,22 @@ parse_partial_date <- function(x) {
   list(date = date, year = year)
 }
 
+# Erro de leitura com chave do dicionário (R/i18n.R): a mensagem padrão sai em
+# PT, e o app guarda `key`/`args` para mostrá-la no idioma da sessão, mesmo
+# depois de trocar de idioma.
+stop_csv <- function(key, ...) {
+  args <- list(...)
+  stop(structure(
+    class = c("i18n_error", "error", "condition"),
+    list(
+      message = do.call(tr, c(list(key, "pt"), args)),
+      call = NULL,
+      key = key,
+      args = args
+    )
+  ))
+}
+
 load_family_csv <- function(path) {
   raw <- utils::read.csv(
     path,
@@ -42,10 +58,7 @@ load_family_csv <- function(path) {
 
   missing_cols <- setdiff(CSV_REQUIRED_COLS, names(raw))
   if (length(missing_cols) > 0) {
-    stop(
-      "Colunas obrigatórias em falta: ",
-      paste(missing_cols, collapse = ", ")
-    )
+    stop_csv("err.missing_cols", cols = paste(missing_cols, collapse = ", "))
   }
 
   for (col in CSV_OPTIONAL_COLS) {
@@ -75,7 +88,7 @@ load_family_csv <- function(path) {
 
   dup <- raw$name[duplicated(raw$name)]
   if (length(dup) > 0) {
-    stop("Nomes completos duplicados: ", paste(unique(dup), collapse = ", "))
+    stop_csv("err.duplicated", names = paste(unique(dup), collapse = ", "))
   }
 
   # Antes dos placeholders: eles herdam a geração de quem os cita.

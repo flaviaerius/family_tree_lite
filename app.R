@@ -15,12 +15,20 @@ suppressWarnings(Sys.setlocale("LC_COLLATE", "UTF-8"))
 # (see resolve_uploaded_images in R/uploaded_images.R) — nothing is pre-generated
 # or served as a static file.
 
+# Texto da UI fixa: sai em inglês (o idioma padrão) e www/i18n.js troca pelo
+# idioma escolhido a partir da chave `data-i18n` (ver R/i18n.R).
+i18n_span <- function(key) tags$span(`data-i18n` = key, tr(key, "en"))
+
 ui <- bslib::page_navbar(
-  title = "Árvore Genealógica",
+  title = i18n_span("app.title"),
+  window_title = "Family Tree Lite",
   bg = "#1E5A3A",
   # Só a árvore estica para caber na janela; a aba de análises rola como página.
-  fillable = "Árvore",
-  header = tags$head(tags$script(src = "tree_scale.js")),
+  fillable = "tree",
+  header = tags$head(
+    tags$script(src = "tree_scale.js"),
+    tags$script(src = "i18n.js")
+  ),
   theme = bslib::bs_add_rules(
     bslib::bs_theme(
       version = 5,
@@ -34,12 +42,14 @@ ui <- bslib::page_navbar(
       ".person-card { cursor: pointer; transition: box-shadow .15s ease; }",
       ".person-card:hover { box-shadow: 0 2px 10px rgba(0,0,0,.14); }",
       ".person-card:focus-visible { outline: 2px solid #7D3C98; outline-offset: 2px; }",
-      ".person-card:hover .person-card-cta { filter: brightness(1.12); }"
+      ".person-card:hover .person-card-cta { filter: brightness(1.12); }",
+      ".lang-toggle .btn { padding: .1rem .5rem; font-size: .75rem; font-weight: 600; }"
     )
   ),
 
   bslib::nav_panel(
-    title = "Árvore",
+    title = i18n_span("nav.tree"),
+    value = "tree",
     # CSV e fotos entram só pelo modal (R/help_modal.R); a barra lateral fica
     # para os aniversariantes, a busca e o cartão da pessoa.
     bslib::layout_sidebar(
@@ -48,7 +58,7 @@ ui <- bslib::page_navbar(
         uiOutput("birthday_card"),
         selectizeInput(
           inputId = "name",
-          label = "Buscar pessoa",
+          label = i18n_span("search.label"),
           choices = NULL,
           selected = NULL,
           multiple = FALSE
@@ -64,12 +74,14 @@ ui <- bslib::page_navbar(
   ),
 
   bslib::nav_panel(
-    title = "Análises",
+    title = i18n_span("nav.stats"),
+    value = "stats",
     uiOutput("stats_panel")
   ),
 
   bslib::nav_panel(
-    title = "Parentesco",
+    title = i18n_span("nav.kin"),
+    value = "kin",
     # As caixas ficam fixas na página (e não dentro de um renderUI) para o
     # updateSelectizeInput do CSV encontrá-las mesmo com a aba fechada.
     bslib::card(
@@ -80,10 +92,10 @@ ui <- bslib::page_navbar(
           fill = FALSE,
           selectizeInput(
             "kin_a",
-            "Pessoa 1",
+            i18n_span("kin.person1"),
             choices = NULL,
             width = "100%",
-            options = list(placeholder = "Digite um nome")
+            options = list(placeholder = tr("kin.placeholder", "en"))
           ),
           tags$div(
             class = "d-flex justify-content-center align-items-end h-100 pb-3",
@@ -92,15 +104,16 @@ ui <- bslib::page_navbar(
               NULL,
               icon = icon("right-left"),
               class = "btn-outline-secondary",
-              title = "Trocar as duas pessoas"
+              title = tr("kin.swap", "en"),
+              `data-i18n-title` = "kin.swap"
             )
           ),
           selectizeInput(
             "kin_b",
-            "Pessoa 2",
+            i18n_span("kin.person2"),
             choices = NULL,
             width = "100%",
-            options = list(placeholder = "Digite um nome")
+            options = list(placeholder = tr("kin.placeholder", "en"))
           )
         )
       )
@@ -114,26 +127,65 @@ ui <- bslib::page_navbar(
   bslib::nav_item(
     actionLink(
       "open_start",
-      "Carregar dados",
+      i18n_span("nav.load"),
       icon = icon("upload"),
       class = "nav-link"
     )
   ),
   bslib::nav_item(
-    actionLink("show_help", "Como usar", class = "nav-link")
+    actionLink("show_help", i18n_span("nav.help"), class = "nav-link")
+  ),
+  # Idioma: www/i18n.js marca o botão ativo e manda `input$lang`.
+  bslib::nav_item(
+    tags$div(
+      class = "btn-group lang-toggle ms-lg-2 my-1",
+      role = "group",
+      `aria-label` = "Language / Idioma",
+      tags$button(type = "button", class = "btn btn-outline-light", `data-lang` = "en", "EN"),
+      tags$button(type = "button", class = "btn btn-outline-light", `data-lang` = "pt", "PT")
+    )
   )
 )
 
 server <- function(input, output, session) {
   focus_name <- reactiveVal(NULL)
 
+  # --- Idioma ---
+  # `input$lang` vem de www/i18n.js (localStorage, padrão "en"). reactiveVal só
+  # invalida quando o valor muda, então mandar o mesmo idioma não redesenha nada.
+  lang <- reactiveVal("en")
+  observeEvent(input$lang, lang(valid_lang(input$lang)))
+  observe(session$sendCustomMessage("i18n", i18n_static(lang())))
+
+  # Qual modal foi aberto por último, para reabri-lo no idioma novo se ele
+  # estiver na tela quando o idioma mudar.
+  current_modal <- reactiveVal(NULL)
+  open_modal <- function(which) {
+    current_modal(which)
+    showModal(switch(
+      which,
+      welcome = welcome_modal(lang()),
+      help = help_modal(lang()),
+      focused = focused_modal()
+    ))
+  }
+  observeEvent(lang(), ignoreInit = TRUE, {
+    if (isTRUE(input$modal_open) && !is.null(current_modal())) {
+      open_modal(current_modal())
+    }
+  })
+
   # Abre pedindo o CSV (ou o exemplo); as instruções ficam a um clique, no
-  # próprio modal ou no link "Como usar".
-  showModal(welcome_modal())
-  observeEvent(input$show_help, showModal(help_modal()))
-  observeEvent(input$show_help_start, showModal(help_modal()))
-  observeEvent(input$back_to_start, showModal(welcome_modal()))
-  observeEvent(input$open_start, showModal(welcome_modal()))
+  # próprio modal ou no link "Como usar". Espera o primeiro `input$lang` para
+  # já abrir no idioma guardado.
+  observeEvent(input$lang, once = TRUE, {
+    lang(valid_lang(input$lang))
+    open_modal("welcome")
+  })
+  observeEvent(input$show_help, open_modal("help"))
+  observeEvent(input$show_help_start, open_modal("help"))
+  observeEvent(input$back_to_start, open_modal("welcome"))
+  observeEvent(input$open_start, open_modal("welcome"))
 
   # Per-session scratch folder for cropped photos; removed when the session ends.
   work_dir <- tempfile("photos_")
@@ -158,10 +210,14 @@ server <- function(input, output, session) {
     modalDialog(
       title = NULL,
       plotlyOutput("focused_plot", height = "520px"),
-      footer = modalButton("Fechar"),
+      footer = modalButton(tr("modal.close", lang())),
       size = "l",
       easyClose = TRUE
     )
+  }
+
+  error_text <- function(err) {
+    if (is.null(err$key)) err$text else do.call(tr, c(list(err$key, lang()), err$args))
   }
 
   # Mesmo caminho para o CSV enviado e para o exemplo embutido.
@@ -173,10 +229,17 @@ server <- function(input, output, session) {
         csv_error(NULL)
       },
       error = function(e) {
+        # Erros do load_family_csv trazem a chave do dicionário: a mensagem é
+        # montada na hora de mostrar, no idioma do momento.
+        err <- if (inherits(e, "i18n_error")) {
+          list(key = e$key, args = e$args)
+        } else {
+          list(text = conditionMessage(e))
+        }
         csv_family(NULL)
-        csv_error(conditionMessage(e))
+        csv_error(err)
         showNotification(
-          paste0("Erro ao ler CSV: ", conditionMessage(e)),
+          tr("load.error_notification", lang(), msg = error_text(err)),
           type = "error",
           duration = 10
         )
@@ -202,7 +265,7 @@ server <- function(input, output, session) {
         class = "text-danger small",
         icon("circle-xmark"),
         " ",
-        err
+        error_text(err)
       ))
     }
     if (is.null(fam) && n_photos == 0) {
@@ -215,17 +278,15 @@ server <- function(input, output, session) {
         tags$div(
           icon("circle-check"),
           " ",
-          sum(!fam$is_placeholder),
-          " pessoas carregadas"
+          tr_n("load.people", sum(!fam$is_placeholder), lang())
         )
       },
-      generation_status_ui(attr(fam, "generation_report")),
+      generation_status_ui(attr(fam, "generation_report"), lang()),
       if (n_photos > 0) {
         tags$div(
           icon("circle-check"),
           " ",
-          n_photos,
-          if (n_photos == 1) " foto" else " fotos"
+          tr_n("load.photos", n_photos, lang())
         )
       }
     )
@@ -261,7 +322,10 @@ server <- function(input, output, session) {
         } else {
           c("", searchable_names(fam))
         },
-        selected = ""
+        selected = "",
+        # Trocar as opções recria o selectize com o placeholder da UI (em
+        # inglês): repete aqui o do idioma atual.
+        options = list(placeholder = tr("kin.placeholder", lang()))
       )
     }
   })
@@ -278,7 +342,7 @@ server <- function(input, output, session) {
 
   observeEvent(input$show_tree, {
     req(focus_name())
-    showModal(focused_modal())
+    open_modal("focused")
   })
 
   # Preenche o cartão e faz a caixa de busca acompanhar.
@@ -332,7 +396,7 @@ server <- function(input, output, session) {
         length.out = 2
       )[2]
     }
-    birthday_card_ui(fam, view = view, today = today)
+    birthday_card_ui(fam, view = view, today = today, lang = lang())
   })
 
   observeEvent(plotly::event_data("plotly_click", source = "focused"), {
@@ -351,29 +415,24 @@ server <- function(input, output, session) {
     if (is.null(fam) || is.null(nm)) {
       return(NULL)
     }
-    person_card_ui(family_resolved(), nm)
+    person_card_ui(family_resolved(), nm, lang())
   })
 
   output$csv_status <- renderText({
     err <- csv_error()
     if (!is.null(err)) {
-      return(paste0("Erro: ", err))
+      return(tr("status.error", lang(), msg = error_text(err)))
     }
     fam <- csv_family()
     if (is.null(fam)) {
-      return("Carregue um CSV para gerar a árvore.")
+      return(tr("status.empty", lang()))
     }
     n_real <- sum(!fam$is_placeholder)
     n_pending <- sum(fam$is_placeholder)
     if (n_pending > 0) {
-      paste0(
-        n_real,
-        " pessoas carregadas (",
-        n_pending,
-        " co-genitores citados ainda sem ficha na planilha)."
-      )
+      tr("status.loaded_pending", lang(), n = n_real, k = n_pending)
     } else {
-      paste0(n_real, " pessoas carregadas.")
+      tr_n("status.loaded", n_real, lang())
     }
   })
 
@@ -386,7 +445,7 @@ server <- function(input, output, session) {
             xaxis = list(visible = FALSE),
             yaxis = list(visible = FALSE),
             annotations = list(list(
-              text = "Clique em Carregar dados para começar.",
+              text = tr("tree.empty", lang()),
               x = 0.5,
               y = 0.5,
               xref = "paper",
@@ -399,20 +458,20 @@ server <- function(input, output, session) {
           )
       )
     }
-    render_overview(family_resolved())
+    render_overview(family_resolved(), lang())
   })
 
   output$focused_plot <- renderPlotly({
     fn <- focus_name()
     req(fn, csv_family())
-    render_focused(family_resolved(), fn)
+    render_focused(family_resolved(), fn, lang())
   })
 
   # --- Aba de análises ---
   stats <- reactive({
     fam <- csv_family()
     req(fam)
-    family_stats(fam)
+    family_stats(fam, lang = lang())
   })
 
   # Um gráfico dentro de uma seção: título pequeno, sem moldura própria — a
@@ -438,17 +497,21 @@ server <- function(input, output, session) {
     )
   }
 
+  # Aviso das abas que dependem do CSV, enquanto nada foi carregado.
+  empty_panel <- function() {
+    bslib::card(
+      bslib::card_body(
+        class = "text-center text-muted py-5",
+        tr_html("panel.empty", lang())
+      )
+    )
+  }
+
   output$stats_panel <- renderUI({
     if (is.null(csv_family())) {
-      return(bslib::card(
-        bslib::card_body(
-          class = "text-center text-muted py-5",
-          "Clique em ",
-          tags$b("Carregar dados"),
-          ", na barra superior, para escolher o CSV (ou usar o exemplo)."
-        )
-      ))
+      return(empty_panel())
     }
+    l <- lang()
     st <- stats()
     o <- st$overview
     # Gráficos com uma barra por núcleo crescem com o número de núcleos.
@@ -456,15 +519,16 @@ server <- function(input, output, session) {
     nucleus_height <- paste0(max(260, 60 + 42 * n_nuclei), "px")
     top_height <- paste0(max(340, 90 + 42 * (n_nuclei + 1)), "px")
 
-    age_detail <- paste0("entre ", o$n_age_alive, " pessoas vivas")
+    age_detail <- tr("stats.age_detail", l, n = o$n_age_alive)
     if (o$n_age_death > 0) {
       age_detail <- paste0(
         age_detail,
-        " · ao falecer: ",
-        format_num(o$mean_age_death, 0),
-        " anos (",
-        o$n_age_death,
-        ")"
+        tr(
+          "stats.age_death",
+          l,
+          age = format_num(o$mean_age_death, 0, l),
+          n = o$n_age_death
+        )
       )
     }
 
@@ -477,82 +541,75 @@ server <- function(input, output, session) {
         width = "200px",
         fill = FALSE,
         bslib::value_box(
-          title = "Pessoas",
+          title = tr("stats.people", l),
           value = o$n,
           showcase = icon("users"),
-          paste(o$n_nuclei, ifelse(o$n_nuclei == 1, "núcleo", "núcleos"))
+          tr_n("stats.nuclei", o$n_nuclei, l)
         ),
         bslib::value_box(
-          title = "Gerações",
+          title = tr("stats.generations", l),
           value = o$n_generations,
           showcase = icon("layer-group"),
-          paste0(o$n_alive, " vivos · ", o$n_deceased, " falecidos")
+          tr("stats.alive_deceased", l, alive = o$n_alive, dead = o$n_deceased)
         ),
         bslib::value_box(
-          title = "Idade média (vivos)",
-          value = paste(format_num(o$mean_age_alive, 0), "anos"),
+          title = tr("stats.mean_age", l),
+          value = tr("stats.years", l, n = format_num(o$mean_age_alive, 0, l)),
           showcase = icon("cake-candles"),
           age_detail
         ),
         bslib::value_box(
-          title = "Mulheres",
-          value = format_pct(o$n_f, o$n),
+          title = tr("stats.women", l),
+          value = format_pct(o$n_f, o$n, lang = l),
           showcase = sex_icon("venus", "F"),
-          paste(o$n_f, ifelse(o$n_f == 1, "mulher", "mulheres"))
+          tr_n("stats.women_n", o$n_f, l)
         ),
         bslib::value_box(
-          title = "Homens",
-          value = format_pct(o$n_m, o$n),
+          title = tr("stats.men", l),
+          value = format_pct(o$n_m, o$n, lang = l),
           showcase = sex_icon("mars", "M"),
-          paste(o$n_m, ifelse(o$n_m == 1, "homem", "homens")),
+          tr_n("stats.men_n", o$n_m, l),
           if (o$n_sex_unknown > 0) {
-            tags$div(class = "small", o$n_sex_unknown, " sem sexo informado")
+            tags$div(class = "small", tr("stats.sex_unknown_n", l, n = o$n_sex_unknown))
           }
         )
       ),
       stats_section(
-        "Gênero",
+        tr("stats.sec_gender", l),
         "venus-mars",
         bslib::layout_column_wrap(
           width = 1 / 2,
           fill = FALSE,
           gap = "2rem",
-          stats_chart("Pessoas por geração", "stats_by_generation", top_height),
+          stats_chart(tr("stats.chart_by_gen", l), "stats_by_generation", top_height),
           stats_chart(
-            "Proporção feminino/masculino por núcleo",
+            tr("stats.chart_sex_nucleus", l),
             "stats_sex_by_nucleus",
             top_height
           )
         )
       ),
       stats_section(
-        "Geração",
+        tr("stats.sec_generation", l),
         "layer-group",
         bslib::layout_column_wrap(
           width = 1 / 2,
           fill = FALSE,
           gap = "2rem",
-          stats_chart("Pessoas por núcleo", "stats_by_nucleus", nucleus_height),
+          stats_chart(tr("stats.chart_by_nucleus", l), "stats_by_nucleus", nucleus_height),
           stats_chart(
-            "Gerações em cada núcleo",
+            tr("stats.chart_gens_nucleus", l),
             "stats_generations_by_nucleus",
             nucleus_height
           )
         ),
         stats_chart(
-          "Idades por núcleo (pessoas vivas)",
+          tr("stats.chart_age_nucleus", l),
           "stats_age_by_nucleus",
           paste0(max(280, 110 + 70 * n_nuclei), "px")
         )
       ),
-      helpText(
-        class = "mb-4",
-        "Contam só as pessoas da família: os fundadores (a geração mais antiga) ",
-        "e seus descendentes. Cônjuges e pais citados sem linha própria ficam ",
-        "de fora. Quem não tem ",
-        tags$code("death_date"),
-        " é considerado vivo."
-      )
+      helpText(class = "mb-4", tr_html("stats.footnote", l))
     )
   })
 
@@ -567,14 +624,7 @@ server <- function(input, output, session) {
   output$kinship_result <- renderUI({
     fam <- csv_family()
     if (is.null(fam)) {
-      return(bslib::card(
-        bslib::card_body(
-          class = "text-center text-muted py-5",
-          "Clique em ",
-          tags$b("Carregar dados"),
-          ", na barra superior, para escolher o CSV (ou usar o exemplo)."
-        )
-      ))
+      return(empty_panel())
     }
     a <- input$kin_a
     b <- input$kin_b
@@ -582,18 +632,18 @@ server <- function(input, output, session) {
       return(bslib::card(
         bslib::card_body(
           class = "text-center text-muted py-4",
-          "Escolha duas pessoas para ver o grau de parentesco entre elas."
+          tr("kin.choose_two", lang())
         )
       ))
     }
-    kinship_card_ui(fam, a, b)
+    kinship_card_ui(fam, a, b, lang())
   })
 
-  output$stats_by_generation <- renderPlotly(plot_people_by_generation(stats()))
-  output$stats_sex_by_nucleus <- renderPlotly(plot_sex_by_nucleus(stats()))
-  output$stats_by_nucleus <- renderPlotly(plot_people_by_nucleus(stats()))
-  output$stats_generations_by_nucleus <- renderPlotly(plot_generations_by_nucleus(stats()))
-  output$stats_age_by_nucleus <- renderPlotly(plot_age_by_nucleus(stats()))
+  output$stats_by_generation <- renderPlotly(plot_people_by_generation(stats(), lang()))
+  output$stats_sex_by_nucleus <- renderPlotly(plot_sex_by_nucleus(stats(), lang()))
+  output$stats_by_nucleus <- renderPlotly(plot_people_by_nucleus(stats(), lang()))
+  output$stats_generations_by_nucleus <- renderPlotly(plot_generations_by_nucleus(stats(), lang()))
+  output$stats_age_by_nucleus <- renderPlotly(plot_age_by_nucleus(stats(), lang()))
 }
 
 shinyApp(ui, server)

@@ -10,28 +10,28 @@
 
 # Como citar alguém que aparece só como parente. Um placeholder não tem ficha,
 # então não adianta mostrar o nome interno ("placeholder_1") como se fosse gente.
-person_ref_label <- function(row) {
+person_ref_label <- function(row, lang = "pt") {
   if (is.null(row) || nrow(row) == 0) {
     return(character(0))
   }
   if (isTRUE(row$is_placeholder)) {
     if (is_anonymous_placeholder(row$name)) {
       if (identical(row$sex, "F")) {
-        "não registrada"
+        tr("card.not_recorded_f", lang)
       } else if (identical(row$sex, "M")) {
-        "não registrado"
+        tr("card.not_recorded_m", lang)
       } else {
-        "não registrado(a)"
+        tr("card.not_recorded_x", lang)
       }
     } else {
-      paste0(row$name, " (sem ficha)")
+      tr("card.no_row", lang, name = row$name)
     }
   } else {
     row$name
   }
 }
 
-person_card_ui <- function(family, name) {
+person_card_ui <- function(family, name, lang = "pt") {
   person <- person_by_name(family, name)
   if (is.null(person)) {
     return(NULL)
@@ -70,9 +70,9 @@ person_card_ui <- function(family, name) {
     )
   }
 
-  born <- format_date_pt(person$birth_date, person$birth_year)
+  born <- format_date(person$birth_date, person$birth_year, lang)
   died <- if (!is.na(person$death_year)) {
-    paste0("Falecimento: ", format_date_pt(person$death_date, person$death_year))
+    tr("card.died", lang, date = format_date(person$death_date, person$death_year, lang))
   } else {
     NULL
   }
@@ -101,7 +101,7 @@ person_card_ui <- function(family, name) {
     class = "person-card",
     role = "button",
     tabindex = "0",
-    title = "Ver a árvore desta pessoa",
+    title = tr("card.open_title", lang),
     onclick = "Shiny.setInputValue('show_tree', Date.now(), {priority: 'event'});",
     onkeydown = paste0(
       "if (event.key === 'Enter' || event.key === ' ') { ",
@@ -125,8 +125,7 @@ person_card_ui <- function(family, name) {
         if (nzchar(born)) {
           tags$div(
             style = "font-size:0.82rem;color:#566573;margin-top:3px;",
-            "Nascimento: ",
-            born
+            tr("card.born", lang, date = born)
           )
         },
         if (!is.null(died)) {
@@ -139,18 +138,21 @@ person_card_ui <- function(family, name) {
             accent,
             ";"
           ),
-          if (is.na(person$nucleus)) "Família" else person$nucleus,
-          " - geração ",
-          person$generation
+          tr(
+            "card.nucleus_gen",
+            lang,
+            nucleus = if (is.na(person$nucleus)) tr("tree.family", lang) else person$nucleus,
+            gen = person$generation
+          )
         )
       )
     ),
     tags$div(
       style = "margin-top:10px;",
-      rel_line("Mãe:", person_ref_label(mother_of(family, name))),
-      rel_line("Pai:", person_ref_label(father_of(family, name))),
-      rel_line("Cônjuge:", person_ref_label(partner_of(family, name))),
-      rel_line("Filhos:", kid_names)
+      rel_line(tr("card.mother", lang), person_ref_label(mother_of(family, name), lang)),
+      rel_line(tr("card.father", lang), person_ref_label(father_of(family, name), lang)),
+      rel_line(tr("card.partner", lang), person_ref_label(partner_of(family, name), lang)),
+      rel_line(tr("card.children", lang), kid_names)
     ),
     tags$div(
       class = "person-card-cta",
@@ -160,7 +162,7 @@ person_card_ui <- function(family, name) {
         accent,
         ";"
       ),
-      "Ver árvore desta pessoa"
+      tr("card.cta", lang)
     )
   )
 }

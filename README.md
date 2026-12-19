@@ -4,7 +4,7 @@
 
 An interactive family tree viewer built with [Shiny](https://shiny.posit.co/). Upload a CSV with one row per person (and, optionally, a folder of photos) and the app draws the whole family as a clickable tree: people are colored by family branch, couples are joined, and children hang from their parents.
 
-> The app interface is in Brazilian Portuguese ("Árvore Genealógica").
+> The interface is available in **English** and **Brazilian Portuguese**: the **EN | PT** button in the top bar switches every label, chart, card and message, and the browser remembers the choice for the next visit. English is the default.
 
 ## Live app
 
@@ -15,21 +15,22 @@ Nothing is stored on the server: the CSV and photos you upload live only in your
 ## Features
 
 - **Full-family overview** — every person as a circle, laid out by generation, colored by branch (`nucleus`), with partners and parent–child links drawn.
-- **Loading data** — the CSV, the photo folder and the built-in example are all loaded from the start-up modal, which **Carregar dados** in the top bar reopens at any time.
+- **Loading data** — the CSV, the photo folder and the built-in example are all loaded from the start-up modal, which **Load data** (Carregar dados) in the top bar reopens at any time.
 - **Search** — find a person by name; the sidebar shows their card (full name, birthday, photo, parents, partner).
 - **Birthdays of the month** — a card pinned to the top of the sidebar lists the month's birthdays (family members and their current partners with a `birth_date`; ex-partners are left out, deceased people are shown in grey), with generation and nucleus; the arrows move to previous and next months, clicking a name opens their card, and × closes it.
 - **Focused tree** — click a person's card to open a zoomed view with just that person, their parents, partner and children.
 - **Click to explore** — clicking a circle in the overview fills the sidebar card, the same as searching.
-- **Family analytics** — the **Análises** tab summarizes the family: number of people, generations and nuclei, mean age of living people, the youngest and oldest age in each nucleus (one dot per person inside a box in the nucleus color) (and age at death when `death_date` is filled in), % of women and men, people per generation and per nucleus, how many generations each nucleus spans, and the female/male ratio overall and per nucleus — grouped into a **Gênero** and a **Geração** section. Only family members are counted — the founders (oldest generation) and their descendants; partners who married in and placeholders are left out.
-- **Kinship** — the **Parentesco** tab takes two people (type part of a name and pick the full name) and says how they are related, both ways: "mãe", "primo de primeiro grau", "tia-avó", "tataravó", "padrasto", "sogra", "cunhado"… It uses Brazilian everyday naming (a parent's first cousin is a "tio de segundo grau", a first cousin's child a "sobrinho de segundo grau") and also shows the common ancestors, the degree under the Civil Code and the path between the two people in the tree. In-laws and step-relatives come from the current `partner_name`; people who share a child but are not current partners show as ex-partners.
+- **Family analytics** — the **Analytics** (Análises) tab summarizes the family: number of people, generations and nuclei, mean age of living people, the youngest and oldest age in each nucleus (one dot per person inside a box in the nucleus color) (and age at death when `death_date` is filled in), % of women and men, people per generation and per nucleus, how many generations each nucleus spans, and the female/male ratio overall and per nucleus — grouped into a **Gender** and a **Generation** section. Only family members are counted — the founders (oldest generation) and their descendants; partners who married in and placeholders are left out.
+- **Kinship** — the **Kinship** (Parentesco) tab takes two people (type part of a name and pick the full name) and says how they are related, both ways: "mãe", "primo de primeiro grau", "tia-avó", "tataravó", "padrasto", "sogra", "cunhado"… It uses Brazilian everyday naming (a parent's first cousin is a "tio de segundo grau", a first cousin's child a "sobrinho de segundo grau") and also shows the common ancestors, the degree under the Civil Code and the path between the two people in the tree. In-laws and step-relatives come from the current `partner_name`; people who share a child but are not current partners show as ex-partners.
 - **Generations from the tree** — the `generation` column is optional: empty cells (or the whole column left out) are computed from `mother_name`/`father_name` — a child is one generation below their mother and father — with partners, and people who had a child together, on the same generation. Generation 1 is the oldest person with a row of their own; a partner's ancestors are placed above the partner. Values already in the CSV are kept, and the load modal lists people whose generation doesn't match the tree.
 - **Photos (optional)** — upload a folder of JPG/PNG files; each photo is cropped to a circle automatically. People without a photo show the initial of their name.
 - **Missing parents handled** — a parent or partner named in the CSV who has no row of their own gets a placeholder so no branch is left dangling in the drawing. Placeholders are not searchable or clickable.
-- **Built-in example** — the **Usar CSV exemplo** button in the start-up modal loads a sample family so you can try the app without preparing any data.
+- **English or Portuguese** — the **EN | PT** button switches the whole app, including the charts and the in-app instructions, without losing the data already loaded. The choice is saved in the browser (`localStorage`). Your own data (names, nucleus names) is shown as written.
+- **Built-in example** — the **Use example CSV** (Usar CSV exemplo) button in the start-up modal loads a sample family so you can try the app without preparing any data.
 
 ## Using the app
 
-Click in **Como usar** in the upper right corner at any time to reopen the in-app instructions.
+Click **How to use** (Como usar) in the upper right corner at any time to reopen the in-app instructions.
 
 ### 1. The input CSV
 
@@ -107,7 +108,7 @@ The project's [.Rprofile](.Rprofile) activates the `rv` library automatically, s
 R -e "shiny::runApp()"
 ```
 
-Or, from an R session started in the project root, `shiny::runApp()`. The app opens at `http://127.0.0.1:<port>`. Click **Usar CSV exemplo** to see it working right away.
+Or, from an R session started in the project root, `shiny::runApp()`. The app opens at `http://127.0.0.1:<port>`. Click **Use example CSV** to see it working right away.
 
 ### Tests
 
@@ -147,14 +148,16 @@ R/
   plot_focused.R       Plotly figure for the focused tree
   person_card.R        Sidebar card for the selected person
   kinship.R            Kinship between two people (blood, spouses, in-laws)
-  kinship_card.R       Result card for the Parentesco tab
+  kinship_card.R       Result card for the Kinship tab
   generations.R        Generation computed from mother/father/partner links
   uploaded_images.R    Matches uploaded photos to people, per session
   crop_circle.R        Crops photos into circles
   images.R             Base64 image helpers
-  help_modal.R         "Como usar" instructions modal
+  help_modal.R         Start-up and "How to use" instructions modals
+  i18n.R               English and Portuguese texts, tr() and plural/ordinal helpers
   colors.R, utils_*.R  Palettes and helpers
 www/tree_scale.js      Scales labels with the browser zoom
+www/i18n.js            EN | PT button: remembers the choice, swaps the fixed UI texts
 tests/                 testthat suite and sample CSV
 rproject.toml          rv project definition (R version, repositories, packages)
 rv.lock                Locked package versions
