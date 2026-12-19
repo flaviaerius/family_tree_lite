@@ -474,15 +474,6 @@ server <- function(input, output, session) {
     family_stats(fam, lang = lang())
   })
 
-  # Um gráfico dentro de uma seção: título pequeno, sem moldura própria — a
-  # moldura é a da seção.
-  stats_chart <- function(title, output_id, height = "340px") {
-    tags$div(
-      tags$h6(class = "mb-2", style = "color:#566573;font-weight:600;", title),
-      plotlyOutput(output_id, height = height)
-    )
-  }
-
   # Seção que agrupa gráficos do mesmo tema num retângulo maior.
   stats_section <- function(title, icon_name, ...) {
     bslib::card(
@@ -514,10 +505,8 @@ server <- function(input, output, session) {
     l <- lang()
     st <- stats()
     o <- st$overview
-    # Gráficos com uma barra por núcleo crescem com o número de núcleos.
+    # O gráfico de idades cresce com o número de núcleos.
     n_nuclei <- nrow(st$by_nucleus)
-    nucleus_height <- paste0(max(260, 60 + 42 * n_nuclei), "px")
-    top_height <- paste0(max(340, 90 + 42 * (n_nuclei + 1)), "px")
 
     age_detail <- tr("stats.age_detail", l, n = o$n_age_alive)
     if (o$n_age_death > 0) {
@@ -575,38 +564,11 @@ server <- function(input, output, session) {
         )
       ),
       stats_section(
-        tr("stats.sec_gender", l),
-        "venus-mars",
-        bslib::layout_column_wrap(
-          width = 1 / 2,
-          fill = FALSE,
-          gap = "2rem",
-          stats_chart(tr("stats.chart_by_gen", l), "stats_by_generation", top_height),
-          stats_chart(
-            tr("stats.chart_sex_nucleus", l),
-            "stats_sex_by_nucleus",
-            top_height
-          )
-        )
-      ),
-      stats_section(
-        tr("stats.sec_generation", l),
-        "layer-group",
-        bslib::layout_column_wrap(
-          width = 1 / 2,
-          fill = FALSE,
-          gap = "2rem",
-          stats_chart(tr("stats.chart_by_nucleus", l), "stats_by_nucleus", nucleus_height),
-          stats_chart(
-            tr("stats.chart_gens_nucleus", l),
-            "stats_generations_by_nucleus",
-            nucleus_height
-          )
-        ),
-        stats_chart(
-          tr("stats.chart_age_nucleus", l),
+        tr("stats.chart_age_nucleus", l),
+        "cake-candles",
+        plotlyOutput(
           "stats_age_by_nucleus",
-          paste0(max(280, 110 + 70 * n_nuclei), "px")
+          height = paste0(max(280, 110 + 70 * n_nuclei), "px")
         )
       ),
       helpText(class = "mb-4", tr_html("stats.footnote", l))
@@ -639,10 +601,6 @@ server <- function(input, output, session) {
     kinship_card_ui(fam, a, b, lang())
   })
 
-  output$stats_by_generation <- renderPlotly(plot_people_by_generation(stats(), lang()))
-  output$stats_sex_by_nucleus <- renderPlotly(plot_sex_by_nucleus(stats(), lang()))
-  output$stats_by_nucleus <- renderPlotly(plot_people_by_nucleus(stats(), lang()))
-  output$stats_generations_by_nucleus <- renderPlotly(plot_generations_by_nucleus(stats(), lang()))
   output$stats_age_by_nucleus <- renderPlotly(plot_age_by_nucleus(stats(), lang()))
 }
 
