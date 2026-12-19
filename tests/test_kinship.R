@@ -34,7 +34,7 @@ test_that("irmãos e meios-irmãos, contando placeholder_N como mãe comum", {
   expect_equal(term("Filha Ph1", "Filho Ph1"), "irmã")
   r <- relationship(family, "Filha Ph2", "Filha Ph1")
   expect_equal(r$term, "meia-irmã")
-  expect_equal(r$side, "pai")
+  expect_equal(r$side, "father")
 })
 
 test_that("tios, primos e o grau popular entre gerações diferentes", {
@@ -83,4 +83,81 @@ test_that("ex, filho do padrasto e gente sem ligação", {
     partner_name = NA, is_placeholder = FALSE
   ))
   expect_equal(relationship(lonely, "Zé", "Ana")$kind, "none")
+})
+
+# Inglês ------------------------------------------------------------------
+
+term_en <- function(a, b, fam = family) relationship(fam, a, b, "en")$term
+
+test_that("EN: linha reta com great-/grand-", {
+  expect_equal(kinship_term_en(0, 1, "F"), "mother")
+  expect_equal(kinship_term_en(0, 2, NA), "grandparent")
+  expect_equal(kinship_term_en(0, 4, "F"), "great-great-grandmother")
+  expect_equal(kinship_term_en(0, 6, "M"), "great-great-great-great-grandfather")
+  expect_equal(kinship_term_en(4, 0, "M"), "great-great-grandson")
+  expect_equal(kinship_term_en(1, 0, NA), "child")
+  expect_equal(term_en("Raiz Um", "Neto Um"), "great-grandfather")
+  expect_equal(term_en("Neto Um", "Raiz Dois"), "great-grandson")
+  expect_equal(term_en("Bisa Ausente", "Neto Um"), "great-great-grandmother")
+  expect_equal(term_en("Pai Multi", "Filho Atual"), "father")
+  expect_equal(term_en("Filho Atual", "Pai Multi"), "son")
+  expect_equal(relationship(family, "Raiz Um", "Neto Um", "en")$degree, "lineal, 3rd degree")
+})
+
+test_that("EN: irmãos, meios-irmãos, tios e sobrinhos", {
+  expect_equal(term_en("Filha Ph1", "Filho Ph1"), "sister")
+  expect_equal(kinship_term_en(1, 1, NA), "sibling")
+  r <- relationship(family, "Filha Ph2", "Filha Ph1", "en")
+  expect_equal(r$term, "half-sister")
+  expect_equal(r$side, "father")
+  expect_equal(term_en("Mae Nomeada", "Neto Um"), "great-aunt")
+  expect_equal(term_en("Neto Um", "Mae Nomeada"), "grandnephew")
+  expect_equal(kinship_term_en(1, 4, "F"), "great-great-aunt")
+  expect_equal(kinship_term_en(4, 1, "M"), "great-grandnephew")
+  expect_equal(kinship_term_en(1, 2, NA), "uncle / aunt")
+  expect_equal(kinship_term_en(2, 1, NA), "nephew / niece")
+})
+
+test_that("EN: primos com grau e 'removed'", {
+  r <- relationship(family, "Filho Nomeado", "Filha Solteiro", "en")
+  expect_equal(r$term, "first cousin")
+  expect_equal(r$degree, "collateral, 4th degree")
+  expect_equal(term_en("Neto Um", "Filho Nomeado"), "first cousin once removed")
+  expect_equal(term_en("Filho Nomeado", "Neto Um"), "first cousin once removed")
+  expect_equal(kinship_term_en(2, 4, "F"), "first cousin twice removed")
+  expect_equal(kinship_term_en(3, 3, "M"), "second cousin")
+  expect_equal(kinship_term_en(5, 3, "M"), "second cousin twice removed")
+  expect_equal(kinship_term_en(6, 2, "F"), "first cousin 4 times removed")
+})
+
+test_that("EN: cônjuges, step- e in-laws", {
+  expect_equal(term_en("Esposa Atual", "Pai Multi"), "wife")
+  expect_equal(term_en("Pai Multi", "Esposa Atual"), "husband")
+  expect_equal(term_en("Esposa Atual", "Filha Ph1"), "stepmother")
+  expect_equal(term_en("Filha Ph1", "Esposa Atual"), "stepdaughter")
+  expect_equal(term_en("Esposa Atual", "Nora"), "mother-in-law")
+  expect_equal(term_en("Nora", "Esposa Atual"), "daughter-in-law")
+  expect_equal(term_en("Fulano da Silva", "Pai Multi"), "brother-in-law")
+  expect_equal(term_en("Esposa Atual", "Fulano da Silva"), "sister-in-law")
+  expect_equal(term_en("Nora", "Fulano da Silva"), "wife's nephew's wife")
+})
+
+test_that("EN: ex, stepsibling e frase do cartão", {
+  fam <- data.frame(
+    name = c("Ana", "Bruno", "Caio", "Duda", "Edu", "Fabi", "Gil"),
+    sex = c("F", "M", "M", "F", "M", "F", "M"),
+    mother_name = c(NA, NA, "Ana", NA, NA, "Duda", "Duda"),
+    father_name = c(NA, NA, "Bruno", NA, NA, "Edu", "Bruno"),
+    partner_name = c("Edu", NA, NA, NA, "Ana", NA, NA),
+    is_placeholder = FALSE,
+    stringsAsFactors = FALSE
+  )
+  expect_equal(term_en("Ana", "Bruno", fam), "ex-partner")
+  expect_equal(term_en("Caio", "Fabi", fam), "stepbrother")
+  expect_equal(term_en("Edu", "Caio", fam), "stepfather")
+  suppressWarnings(suppressPackageStartupMessages(library(shiny)))
+  html <- as.character(kinship_card_ui(family, "Mae Nomeada", "Neto Um", "en"))
+  expect_match(html, "is <b>Neto Um</b>'s", fixed = TRUE)
+  expect_match(html, "great-aunt", fixed = TRUE)
+  expect_false(grepl("tia-av", html))
 })

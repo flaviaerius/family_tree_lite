@@ -1,8 +1,8 @@
-render_focused <- function(family, focus_name) {
+render_focused <- function(family, focus_name, lang = "pt") {
   layout <- build_focused_layout(family, focus_name)
   if (is.null(layout)) {
     return(plotly::plot_ly(source = "focused") |>
-      plotly::layout(title = "Pessoa não encontrada"))
+      plotly::layout(title = tr("focused.not_found", lang)))
   }
   big <- layout
   edges <- build_focused_connectors(layout)
@@ -59,7 +59,7 @@ render_focused <- function(family, focus_name) {
   label_y_offset <- 0.9
   label_annotations <- lapply(seq_len(nrow(big)), function(i) {
     person_row   <- big[i, ]
-    role_tag     <- role_label_pt(person_row$role, person_row$sex)
+    role_tag     <- role_label(person_row$role, person_row$sex, lang)
     display_name <- if (person_row$role == "focus") {
       person_row$name
     } else {

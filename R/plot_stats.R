@@ -48,26 +48,26 @@ stats_empty_plot <- function(message) {
 count_dtick <- function(max_value) max(1, ceiling(max_value / 5))
 
 # Séries de sexo presentes nos dados, na ordem F, M, não informado.
-sex_series <- function(n_f, n_m, n_unknown) {
+sex_series <- function(n_f, n_m, n_unknown, lang = "pt") {
   series <- list(
-    list(key = "F", label = SEX_LABELS[["F"]], values = n_f),
-    list(key = "M", label = SEX_LABELS[["M"]], values = n_m)
+    list(key = "F", label = sex_label("F", lang), values = n_f),
+    list(key = "M", label = sex_label("M", lang), values = n_m)
   )
   if (sum(n_unknown) > 0) {
-    series[[3]] <- list(key = "unknown", label = SEX_UNKNOWN_LABEL, values = n_unknown)
+    series[[3]] <- list(key = "unknown", label = sex_label("unknown", lang), values = n_unknown)
   }
   series
 }
 
-plot_people_by_generation <- function(stats) {
+plot_people_by_generation <- function(stats, lang = "pt") {
   g <- stats$by_generation
   if (nrow(g) == 0) {
-    return(stats_empty_plot("Nenhuma pessoa com geração preenchida."))
+    return(stats_empty_plot(tr("plot.no_generation", lang)))
   }
-  x <- generation_label(g$generation)
+  x <- generation_label(g$generation, lang)
 
   p <- plotly::plot_ly()
-  for (s in sex_series(g$n_f, g$n_m, g$n_sex_unknown)) {
+  for (s in sex_series(g$n_f, g$n_m, g$n_sex_unknown, lang)) {
     p <- plotly::add_trace(
       p,
       type = "bar",
@@ -75,7 +75,7 @@ plot_people_by_generation <- function(stats) {
       y = s$values,
       name = s$label,
       marker = list(color = SEX_COLORS[[s$key]], line = list(color = "white", width = 2)),
-      hovertemplate = paste0("<b>%{x} geração</b><br>", s$label, ": %{y}<extra></extra>")
+      hovertemplate = paste0(tr("plot.hover_gen", lang), "<br>", s$label, ": %{y}<extra></extra>")
     )
   }
 
@@ -97,14 +97,14 @@ plot_people_by_generation <- function(stats) {
       barmode = "stack",
       bargap = 0.4,
       xaxis = list(
-        title = "Geração",
+        title = tr("plot.axis_gen", lang),
         type = "category",
         categoryorder = "array",
         categoryarray = x,
         fixedrange = TRUE
       ),
       yaxis = list(
-        title = "Pessoas",
+        title = tr("plot.axis_people", lang),
         gridcolor = STATS_GRID,
         zeroline = FALSE,
         tick0 = 0,
@@ -117,7 +117,7 @@ plot_people_by_generation <- function(stats) {
     )
 }
 
-plot_people_by_nucleus <- function(stats) {
+plot_people_by_nucleus <- function(stats, lang = "pt") {
   b <- stats$by_nucleus
   plotly::plot_ly(
     type = "bar",
@@ -129,13 +129,13 @@ plot_people_by_nucleus <- function(stats) {
     textposition = "outside",
     textfont = list(color = STATS_INK),
     cliponaxis = FALSE,
-    hovertemplate = "<b>%{y}</b><br>%{x} pessoas<extra></extra>"
+    hovertemplate = tr("plot.hover_people", lang)
   ) |>
     stats_layout(
       bargap = 0.35,
       showlegend = FALSE,
       xaxis = list(
-        title = "Pessoas",
+        title = tr("plot.axis_people", lang),
         gridcolor = STATS_GRID,
         zeroline = FALSE,
         tick0 = 0,
@@ -156,17 +156,22 @@ plot_people_by_nucleus <- function(stats) {
 
 # Barra flutuante da primeira à última geração de cada núcleo: mostra quantas
 # gerações o núcleo tem e também onde ele se encaixa em relação aos outros.
-plot_generations_by_nucleus <- function(stats) {
+plot_generations_by_nucleus <- function(stats, lang = "pt") {
   b <- stats$by_nucleus[!is.na(stats$by_nucleus$gen_min), , drop = FALSE]
   if (nrow(b) == 0) {
-    return(stats_empty_plot("Nenhuma pessoa com geração preenchida."))
+    return(stats_empty_plot(tr("plot.no_generation", lang)))
   }
   gens <- seq(min(b$gen_min), max(b$gen_max))
-  label <- paste(b$n_generations, ifelse(b$n_generations == 1, "geração", "gerações"))
+  label <- tr_n("plot.gens", b$n_generations, lang)
   span <- ifelse(
     b$gen_min == b$gen_max,
-    paste0("só na ", generation_label(b$gen_min)),
-    paste0("da ", generation_label(b$gen_min), " à ", generation_label(b$gen_max))
+    tr("plot.gen_only", lang, g = generation_label(b$gen_min, lang)),
+    tr(
+      "plot.gen_span",
+      lang,
+      from = generation_label(b$gen_min, lang),
+      to = generation_label(b$gen_max, lang)
+    )
   )
 
   plotly::plot_ly(
@@ -187,9 +192,9 @@ plot_generations_by_nucleus <- function(stats) {
       bargap = 0.35,
       showlegend = FALSE,
       xaxis = list(
-        title = "Geração",
+        title = tr("plot.axis_gen", lang),
         tickvals = gens,
-        ticktext = generation_label(gens),
+        ticktext = generation_label(gens, lang),
         gridcolor = STATS_GRID,
         zeroline = FALSE,
         range = c(min(gens) - 0.6, max(gens) + 1.6),
@@ -207,10 +212,10 @@ plot_generations_by_nucleus <- function(stats) {
 }
 
 # Proporção feminino/masculino na família toda (primeira linha) e em cada núcleo.
-plot_sex_by_nucleus <- function(stats) {
+plot_sex_by_nucleus <- function(stats, lang = "pt") {
   b <- stats$by_nucleus
   o <- stats$overview
-  all_label <- "Família toda"
+  all_label <- tr("plot.whole_family", lang)
   rows <- c(all_label, b$nucleus_label)
   n_f <- c(o$n_f, b$n_f)
   n_m <- c(o$n_m, b$n_m)
@@ -218,7 +223,7 @@ plot_sex_by_nucleus <- function(stats) {
   total <- n_f + n_m + n_unknown
 
   p <- plotly::plot_ly()
-  for (s in sex_series(n_f, n_m, n_unknown)) {
+  for (s in sex_series(n_f, n_m, n_unknown, lang)) {
     pct <- ifelse(total > 0, 100 * s$values / total, 0)
     p <- plotly::add_trace(
       p,
@@ -285,10 +290,10 @@ hex_alpha <- function(hex, alpha) {
 # Idade de quem está vivo, por núcleo, em linguagem de leigo: cada bolinha é uma
 # pessoa (rosa ou azul), e um retângulo na cor do núcleo vai da mais nova à
 # mais velha, com as duas idades escritas nas pontas.
-plot_age_by_nucleus <- function(stats) {
+plot_age_by_nucleus <- function(stats, lang = "pt") {
   b <- stats$by_nucleus[!is.na(stats$by_nucleus$age_min), , drop = FALSE]
   if (nrow(b) == 0) {
-    return(stats_empty_plot("Ninguém vivo com ano de nascimento para calcular idades."))
+    return(stats_empty_plot(tr("plot.no_ages", lang)))
   }
   rows <- seq_len(nrow(b))
   row_of <- stats::setNames(rows, b$nucleus_label)
@@ -313,14 +318,14 @@ plot_age_by_nucleus <- function(stats) {
       mode = "markers",
       x = sub$age,
       y = sub$y,
-      name = if (key == "unknown") SEX_UNKNOWN_LABEL else SEX_LABELS[[key]],
+      name = sex_label(key, lang),
       marker = list(
         color = SEX_COLORS[[key]],
         size = 10,
         line = list(color = "white", width = 1.5)
       ),
       text = sub$name,
-      hovertemplate = "<b>%{text}</b><br>%{x} anos<extra></extra>"
+      hovertemplate = tr("plot.hover_age", lang)
     )
   }
 
@@ -360,9 +365,9 @@ plot_age_by_nucleus <- function(stats) {
   spread <- rows[b$age_min < b$age_max]
   single <- setdiff(rows, spread)
   labels <- c(
-    lapply(spread, function(i) edge_label(b$age_min[i] - pad, i, paste0("mín. ", b$age_min[i]), "left")),
-    lapply(spread, function(i) edge_label(b$age_max[i] + pad, i, paste0("máx. ", b$age_max[i]), "right")),
-    lapply(single, function(i) edge_label(b$age_max[i] + pad, i, paste0(b$age_max[i], " anos"), "right"))
+    lapply(spread, function(i) edge_label(b$age_min[i] - pad, i, tr("plot.min", lang, n = b$age_min[i]), "left")),
+    lapply(spread, function(i) edge_label(b$age_max[i] + pad, i, tr("plot.max", lang, n = b$age_max[i]), "right")),
+    lapply(single, function(i) edge_label(b$age_max[i] + pad, i, tr("stats.years", lang, n = b$age_max[i]), "right"))
   )
 
   # O eixo começa perto da pessoa mais nova, não no zero, com folga dos dois
@@ -378,7 +383,7 @@ plot_age_by_nucleus <- function(stats) {
       annotations = labels,
       shapes = boxes,
       xaxis = list(
-        title = "Idade (anos)",
+        title = tr("plot.axis_age", lang),
         gridcolor = STATS_GRID,
         zeroline = FALSE,
         range = x_range,

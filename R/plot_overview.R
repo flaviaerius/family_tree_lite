@@ -113,7 +113,7 @@ build_overview_labels <- function(layout, is_placeholder, texts) {
   })
 }
 
-render_overview <- function(family) {
+render_overview <- function(family, lang = "pt") {
   layout <- build_overview_layout(family)
   edges <- build_overview_edges(layout)
 
@@ -169,7 +169,7 @@ render_overview <- function(family) {
     }
     sub <- real[sel, , drop = FALSE]
     label <- if (is.na(nuc)) {
-      "Família"
+      tr("tree.family", lang)
     } else {
       nuc
     }
@@ -194,8 +194,8 @@ render_overview <- function(family) {
         sub$name,
         "</b><br>",
         format_dates_vec(sub$birth_year, sub$death_year),
-        "<br>Núcleo: ",
-        label
+        "<br>",
+        tr("tree.nucleus_hover", lang, nucleus = label)
       ),
       customdata = sub$name,
       name = label,
@@ -225,12 +225,12 @@ render_overview <- function(family) {
       hoverinfo = "text",
       hovertext = ifelse(
         anon,
-        "<i>Pessoa ainda não registrada</i>",
-        paste0("<b>", ph$name, "</b><br><i>ainda sem ficha na planilha</i>")
+        tr("tree.ph_anon", lang),
+        paste0("<b>", ph$name, "</b><br>", tr("tree.ph_named", lang))
       ),
       customdata = ph$name,
-      name = "Sem registro",
-      legendgroup = "Sem registro",
+      name = tr("tree.not_recorded", lang),
+      legendgroup = "placeholder",
       showlegend = TRUE
     )
   }

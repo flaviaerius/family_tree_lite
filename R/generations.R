@@ -176,7 +176,7 @@ fill_generations <- function(family) {
 
 # Linhas do modal de carregamento: quantas gerações vieram da árvore e quem
 # tem na planilha uma geração que não bate com a de pai e mãe.
-generation_status_ui <- function(report) {
+generation_status_ui <- function(report, lang = "pt") {
   if (is.null(report)) {
     return(NULL)
   }
@@ -185,19 +185,24 @@ generation_status_ui <- function(report) {
   if (n_filled > 0) {
     out[[length(out) + 1]] <- tags$div(
       icon("circle-check"), " ",
-      if (n_filled == 1) "1 geração calculada" else paste(n_filled, "gerações calculadas"),
-      " pela árvore (mãe, pai e cônjuge)"
+      tr_n("gen.filled", n_filled, lang)
     )
   }
   div <- report$divergent
   if (NROW(div) > 0) {
     shown <- utils::head(div, 5)
-    items <- paste0(shown$name, " (", shown$given, "ª na planilha, ", shown$computed, "ª pela árvore)")
-    if (nrow(div) > 5) items <- c(items, paste("e mais", nrow(div) - 5))
+    items <- tr(
+      "gen.divergent_item",
+      lang,
+      name = shown$name,
+      given = ordinal(shown$given, lang),
+      computed = ordinal(shown$computed, lang)
+    )
+    if (nrow(div) > 5) items <- c(items, tr("gen.divergent_more", lang, n = nrow(div) - 5))
     out[[length(out) + 1]] <- tags$div(
       style = "color:#9A6B00;",
       icon("triangle-exclamation"), " ",
-      "Geração diferente da calculada pela árvore (vale a da planilha): ",
+      tr("gen.divergent", lang),
       paste(items, collapse = "; ")
     )
   }

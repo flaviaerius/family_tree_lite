@@ -173,7 +173,8 @@ lineage <- function(anc, target) {
 
 # Parentesco de sangue pelo ancestral comum mais próximo, ou NULL. O caminho é
 # um data.frame (name, edge), em que `edge` é a ligação com o nó anterior:
-# "up" (sobe para pai/mãe), "down" (desce para filho) ou "spouse".
+# "up" (sobe para pai/mãe), "down" (desce para filho) ou "spouse". `side` é o
+# código "mother"/"father", traduzido só no cartão (R/kinship_card.R).
 blood_relation <- function(family, a, b) {
   anc_a <- ancestor_distances(family, a)
   anc_b <- ancestor_distances(family, b)
@@ -206,9 +207,9 @@ blood_relation <- function(family, a, b) {
       lin <- lineage(anc_b, anc)
       parent <- lin[length(lin) - 1]
       if (identical(parent, family$mother_name[b_row])) {
-        "mãe"
+        "mother"
       } else if (identical(parent, family$father_name[b_row])) {
-        "pai"
+        "father"
       } else {
         NA_character_
       }
@@ -248,8 +249,11 @@ path_df <- function(name, edge) data.frame(name = name, edge = edge, stringsAsFa
 # Parentesco por afinidade: no máximo um salto de cônjuge em cada ponta (e o
 # caso do filho do padrasto/da madrasta). Fica o candidato de caminho mais
 # curto; nomes próprios (padrasto, sogra, cunhado...) quando existem, frase
-# montada ("marido da prima de primeiro grau") quando não.
-affinity_relation <- function(family, a, b) {
+# montada ("marido da prima de primeiro grau") quando não. Em inglês os nomes
+# vêm de R/kinship_en.R e as frases ficam no possessivo ("first cousin's
+# husband").
+affinity_relation <- function(family, a, b, lang = "pt") {
+  en <- valid_lang(lang) == "en"
   sex_a <- kin_sex(family, a)
   sp_a <- spouses_of(family, a)
   sp_b <- spouses_of(family, b)
@@ -262,14 +266,24 @@ affinity_relation <- function(family, a, b) {
   for (s in sp_a) {
     r <- blood_relation(family, s, b)
     if (is.null(r)) next
-    term <- if (r$da == 0 && r$db == 1) {
+    sex_s <- kin_sex(family, s)
+    term <- if (en) {
+      if (r$da == 0 && r$db == 1) {
+        en_pick(sex_a, "stepfather", "stepmother", "step-parent")
+      } else if (r$da == 1 && r$db == 0) {
+        en_pick(sex_a, "son-in-law", "daughter-in-law", "child-in-law")
+      } else if (r$da == 1 && r$db == 1) {
+        en_pick(sex_a, "brother-in-law", "sister-in-law", "sibling-in-law")
+      } else {
+        en_possessive(kinship_term_en(r$da, r$db, sex_s), en_spouse_word(sex_a))
+      }
+    } else if (r$da == 0 && r$db == 1) {
       pick_sex(sex_a, "padrasto", "madrasta")
     } else if (r$da == 1 && r$db == 0) {
       pick_sex(sex_a, "genro", "nora")
     } else if (r$da == 1 && r$db == 1) {
       pick_sex(sex_a, "cunhado", "cunhada")
     } else {
-      sex_s <- kin_sex(family, s)
       paste(spouse_word(sex_a), of_article(sex_s), kinship_term(r$da, r$db, sex_s))
     }
     add(term, rbind(path_df(a, NA), transform(r$path, edge = replace(edge, 1, "spouse"))), 0)
@@ -280,7 +294,17 @@ affinity_relation <- function(family, a, b) {
     r <- blood_relation(family, a, t)
     if (is.null(r)) next
     sex_t <- kin_sex(family, t)
-    term <- if (r$da == 0 && r$db == 1) {
+    term <- if (en) {
+      if (r$da == 0 && r$db == 1) {
+        en_pick(sex_a, "father-in-law", "mother-in-law", "parent-in-law")
+      } else if (r$da == 1 && r$db == 0) {
+        en_pick(sex_a, "stepson", "stepdaughter", "stepchild")
+      } else if (r$da == 1 && r$db == 1) {
+        en_pick(sex_a, "brother-in-law", "sister-in-law", "sibling-in-law")
+      } else {
+        en_possessive(en_spouse_word(sex_t), kinship_term_en(r$da, r$db, sex_a))
+      }
+    } else if (r$da == 0 && r$db == 1) {
       pick_sex(sex_a, "sogro", "sogra")
     } else if (r$da == 1 && r$db == 0) {
       pick_sex(sex_a, "enteado", "enteada")
@@ -299,7 +323,14 @@ affinity_relation <- function(family, a, b) {
       if (is.null(r)) next
       sex_s <- kin_sex(family, s)
       sex_t <- kin_sex(family, t)
-      term <- if (r$da == 1 && r$db == 1) {
+      term <- if (en) {
+        # Concunhado não tem nome próprio em inglês: vira in-law também.
+        if (r$da == 1 && r$db == 1) {
+          en_pick(sex_a, "brother-in-law", "sister-in-law", "sibling-in-law")
+        } else {
+          en_possessive(en_spouse_word(sex_t), kinship_term_en(r$da, r$db, sex_s), en_spouse_word(sex_a))
+        }
+      } else if (r$da == 1 && r$db == 1) {
         pick_sex(sex_a, "concunhado", "concunhada")
       } else {
         paste(
@@ -320,8 +351,12 @@ affinity_relation <- function(family, a, b) {
   for (p in kin_parents(family, b)) {
     for (q in spouses_of(family, p)) {
       if (q %in% kin_parents(family, b) || !(q %in% kin_parents(family, a))) next
-      step <- if (identical(kin_sex(family, q), "F")) "da madrasta" else "do padrasto"
-      term <- paste(pick_sex(sex_a, "filho", "filha"), step)
+      term <- if (en) {
+        en_pick(sex_a, "stepbrother", "stepsister", "stepsibling")
+      } else {
+        step <- if (identical(kin_sex(family, q), "F")) "da madrasta" else "do padrasto"
+        paste(pick_sex(sex_a, "filho", "filha"), step)
+      }
       add(term, path_df(c(a, q, p, b), c(NA, "up", "spouse", "down")), 0)
     }
   }
@@ -333,8 +368,10 @@ affinity_relation <- function(family, a, b) {
 }
 
 # O que A é de B. `kind` é "self", "blood", "spouse", "ex", "affinity" ou
-# "none"; `common` e `degree` só existem para parentes de sangue.
-relationship <- function(family, a, b) {
+# "none"; `common` e `degree` só existem para parentes de sangue. `lang` escolhe
+# os termos ("pt" ou "en", R/kinship_en.R).
+relationship <- function(family, a, b, lang = "pt") {
+  en <- valid_lang(lang) == "en"
   out <- list(kind = "none", term = NA_character_, side = NA_character_,
               common = character(0), path = NULL, degree = NA_character_)
   if (identical(a, b)) {
@@ -346,30 +383,40 @@ relationship <- function(family, a, b) {
 
   r <- blood_relation(family, a, b)
   if (!is.null(r)) {
-    term <- kinship_term(r$da, r$db, sex_a)
-    if (r$da == 1 && r$db == 1 && length(r$common) == 1) {
-      term <- pick_sex(sex_a, "meio-irmão", "meia-irmã")
+    half <- r$da == 1 && r$db == 1 && length(r$common) == 1
+    term <- if (en) kinship_term_en(r$da, r$db, sex_a) else kinship_term(r$da, r$db, sex_a)
+    if (half) {
+      term <- if (en) en_half_sibling(sex_a) else pick_sex(sex_a, "meio-irmão", "meia-irmã")
     }
-    if (couple) term <- paste0(spouse_word(sex_a), " · também ", term)
+    if (couple) {
+      term <- if (en) {
+        paste0(en_spouse_word(sex_a), " · also ", term)
+      } else {
+        paste0(spouse_word(sex_a), " · também ", term)
+      }
+    }
     out$kind <- "blood"
     out$term <- term
     # O lado só diz algo com B a duas gerações do ancestral, ou entre meios-irmãos.
-    if (r$db >= 2 || (r$da == 1 && r$db == 1 && length(r$common) == 1)) {
+    if (r$db >= 2 || half) {
       out$side <- r$side
     }
     out$common <- if (r$da == 0 || r$db == 0) character(0) else r$common
     out$path <- r$path
-    n <- r$da + r$db
-    out$degree <- paste0(
-      if (r$da == 0 || r$db == 0) "em linha reta" else "colateral",
-      " de ", n, "º grau"
-    )
+    out$degree <- if (en) {
+      en_degree(r$da, r$db)
+    } else {
+      paste0(
+        if (r$da == 0 || r$db == 0) "em linha reta" else "colateral",
+        " de ", r$da + r$db, "º grau"
+      )
+    }
     return(out)
   }
 
   if (couple) {
     out$kind <- "spouse"
-    out$term <- spouse_word(sex_a)
+    out$term <- if (en) en_spouse_word(sex_a) else spouse_word(sex_a)
     out$path <- path_df(c(a, b), c(NA, "spouse"))
     return(out)
   }
@@ -377,12 +424,12 @@ relationship <- function(family, a, b) {
   kid <- shared_child(family, a, b)
   if (!is.na(kid)) {
     out$kind <- "ex"
-    out$term <- pick_sex(sex_a, "ex-companheiro", "ex-companheira")
+    out$term <- if (en) "ex-partner" else pick_sex(sex_a, "ex-companheiro", "ex-companheira")
     out$path <- path_df(c(a, kid, b), c(NA, "down", "up"))
     return(out)
   }
 
-  aff <- affinity_relation(family, a, b)
+  aff <- affinity_relation(family, a, b, lang)
   if (!is.null(aff)) {
     out$kind <- "affinity"
     out$term <- aff$term

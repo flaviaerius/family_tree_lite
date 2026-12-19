@@ -3,19 +3,22 @@
 # entraram na família ficam de fora, assim como os placeholders
 # (R/placeholders.R), que existem só para o desenho não ficar com ramo solto.
 
-# Rótulo de quem não tem `nucleus` preenchido.
+# Rótulo de quem não tem `nucleus` preenchido (em PT; ver "nucleus.none" em
+# R/i18n.R para os dois idiomas).
 NO_NUCLEUS_LABEL <- "Sem núcleo"
 
-SEX_LABELS <- c(F = "Feminino", M = "Masculino")
-SEX_UNKNOWN_LABEL <- "Não informado"
+# Sexos válidos. Os rótulos ficam em R/i18n.R ("sex.F", "sex.M", "sex.unknown").
+SEX_KEYS <- c("F", "M")
 
-generation_label <- function(g) ifelse(is.na(g), "?", paste0(g, "ª"))
+sex_label <- function(key, lang = "pt") tr(paste0("sex.", key), lang)
+
+generation_label <- function(g, lang = "pt") ifelse(is.na(g), "?", ordinal(g, lang))
 
 # "Núcleo A" e "Ramo A" aparecem só como "A": o título do gráfico já diz que
 # aquilo é um núcleo.
-nucleus_label <- function(nucleus) {
+nucleus_label <- function(nucleus, lang = "pt") {
   short <- trimws(sub("^\\s*(n[uú]cleo|ramo)\\s+", "", nucleus, ignore.case = TRUE))
-  ifelse(is.na(nucleus), NO_NUCLEUS_LABEL, ifelse(nzchar(short), short, nucleus))
+  ifelse(is.na(nucleus), tr("nucleus.none", lang), ifelse(nzchar(short), short, nucleus))
 }
 
 # TRUE para fundadores e seus descendentes. Fundador é quem está na geração
@@ -84,20 +87,20 @@ safe_mean <- function(x) {
   if (length(x) == 0) NA_real_ else mean(x)
 }
 
-family_stats <- function(family, today = Sys.Date()) {
+family_stats <- function(family, today = Sys.Date(), lang = "pt") {
   members <- family[is_family_member(family), , drop = FALSE]
 
   ages <- person_ages(members, today)
   people <- data.frame(
     name = members$name,
     sex = ifelse(
-      !is.na(members$sex) & members$sex %in% names(SEX_LABELS),
+      !is.na(members$sex) & members$sex %in% SEX_KEYS,
       members$sex,
       NA_character_
     ),
     generation = members$generation,
     nucleus = members$nucleus,
-    nucleus_label = nucleus_label(members$nucleus),
+    nucleus_label = nucleus_label(members$nucleus, lang),
     alive = ages$alive,
     age = ages$age,
     stringsAsFactors = FALSE
@@ -186,14 +189,19 @@ nucleus_colors_for <- function(stats, nucleus) {
   )
 }
 
-format_num <- function(x, digits = 1) {
+format_num <- function(x, digits = 1, lang = "pt") {
   ifelse(
     is.na(x),
     "—",
-    formatC(x, format = "f", digits = digits, decimal.mark = ",")
+    formatC(
+      x,
+      format = "f",
+      digits = digits,
+      decimal.mark = if (valid_lang(lang) == "pt") "," else "."
+    )
   )
 }
 
-format_pct <- function(part, total, digits = 0) {
-  ifelse(total > 0, paste0(format_num(100 * part / total, digits), "%"), "—")
+format_pct <- function(part, total, digits = 0, lang = "pt") {
+  ifelse(total > 0, paste0(format_num(100 * part / total, digits, lang), "%"), "—")
 }
