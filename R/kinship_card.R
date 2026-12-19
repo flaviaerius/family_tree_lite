@@ -14,14 +14,12 @@ join_names <- function(x, lang = "pt") {
   paste(paste(x[-length(x)], collapse = ", "), tr("kin.and", lang), x[length(x)])
 }
 
-# `side` vem de relationship() como "mother"/"father" (ou, na versão antiga,
-# "mãe"/"pai"): só aqui vira texto.
+# `side` vem de relationship() como "mother"/"father": só aqui vira texto.
 kin_side_text <- function(side, lang = "pt") {
   if (is.na(side)) {
     return("")
   }
-  key <- switch(side, "mãe" = , mother = "mother", "pai" = , father = "father", NA)
-  if (is.na(key)) "" else tr(paste0("kin.side.", key), lang)
+  if (side %in% c("mother", "father")) tr(paste0("kin.side.", side), lang) else ""
 }
 
 # "Maria é tia-avó de João, por parte de pai." / "Maria is João's great-aunt,
@@ -78,8 +76,8 @@ kinship_card_ui <- function(family, a, b, lang = "pt") {
       tr("kin.same", lang)
     )))
   }
-  ab <- relationship(family, a, b)
-  ba <- relationship(family, b, a)
+  ab <- relationship(family, a, b, lang)
+  ba <- relationship(family, b, a, lang)
 
   details <- list()
   if (length(ab$common) > 0) {
